@@ -1,0 +1,465 @@
+.\" atrfs.1 \- manual page for atrfs
+.TH ATRFS 1 "March 2026" "atrfs" "User Commands"
+.SH NAME
+atrfs \- Atari ATR disk image filesystem tool
+.SH SYNOPSIS
+.B atrfs
+.RB [ \-v | \-vv ]
+.I command
+.RI [ args\fR.\|.\|.\fP ]
+.PP
+.B atrfs info
+.I IMAGE
+.PP
+.B atrfs list
+.I IMAGE
+.RB [ \-\-json ]
+.RB [ \-\-verbose ]
+.PP
+.B atrfs cat
+.I NAME
+.BI if= IMAGE
+.RB [ \-\-raw ]
+.PP
+.B atrfs extract
+.I PATTERN
+.BI if= IMAGE
+.RB [ \fBof=\fIDIR\fR ]
+.RB [ \-\-overwrite ]
+.RB [ \-\-text ]
+.PP
+.B atrfs extract\-all
+.BI if= IMAGE
+.RB [ \fBof=\fIDIR\fR ]
+.RB [ \-\-overwrite ]
+.RB [ \-\-text ]
+.PP
+.B atrfs add
+.I HOST_FILE
+.BI if= IMAGE
+.BI of= NEW_IMAGE
+.RB [ \fB\-\-name\fP
+.IR NAME83 ]
+.PP
+.B atrfs remove
+.I NAME
+.BI if= IMAGE
+.BI of= NEW_IMAGE
+.PP
+.B atrfs update
+.I HOST_FILE
+.BI if= IMAGE
+.BI of= NEW_IMAGE
+.RB [ \fB\-\-name\fP
+.IR NAME83 ]
+.PP
+.B atrfs extfs
+.RB { list | copyout | copyin | rm }
+.I ARCHIVE
+.RI [ args\fR.\|.\|.\fP ]
+.PP
+.B atrfs preview
+.I FILE
+.SH DESCRIPTION
+.B atrfs
+reads, writes, and modifies files stored in Atari 8\-bit floppy disk images
+in ATR format.
+The filesystem type is detected automatically from the image contents.
+Supported filesystems are
+DOS\ 2.0, DOS\ 2.5, MyDOS, LiteDOS\-SE, SpartaDOS, and BW\-DOS.
+Supported image densities are single density (SD, 128\ bytes/sector),
+enhanced density (ED, 128\ bytes/sector, 1040\ sectors),
+and double density (DD, 256\ bytes/sector).
+.PP
+ATR images carry a 16\-byte header followed by raw sector data.
+Sectors are numbered starting at\ 1.
+In DD images the first three sectors (boot sectors) are stored as
+128\-byte records in the ATR file regardless of the nominal sector size.
+.PP
+DOS\ 2.x, MyDOS, and LiteDOS\-SE filesystems store files as linked sector
+chains; each sector reserves its last three bytes for forward\-link and
+byte\-count metadata.
+Directory entries are 16\ bytes each.
+SpartaDOS and BW\-DOS use a different on\-disk layout with sector map chains
+and 23\-byte directory entries.
+.PP
+Write commands
+.RB ( add ,
+.BR remove ,
+.BR update )
+never modify the input image in place.
+The result is always written to the file specified by
+.BI of= NEW_IMAGE \fR.
+.SH COMMANDS
+.SS info
+.BI "atrfs info " IMAGE
+.PP
+Display image geometry, filesystem type, VTOC location, free\-sector count,
+and file count.
+For LiteDOS\-SE images the cluster size is also shown.
+For SpartaDOS images the volume name is displayed.
+.SS list
+.BI "atrfs list " IMAGE
+.RB [ \-\-json ]
+.RB [ \-\-verbose ]
+.PP
+List all active files in the image.
+Default output is a human\-readable table showing name, size, sector count,
+start sector, and flag indicators.
+.PP
+With
+.BR \-\-json ,
+output is a JSON array of objects.
+With
+.BR \-\-verbose ,
+additional fields (raw flags, entry index) are shown.
+.SS cat
+.BI "atrfs cat " "NAME " "if=" IMAGE
+.RB [ \-\-raw ]
+.PP
+Write the contents of the named file to standard output.
+By default, ATASCII end\-of\-line bytes (0x9B) are converted to Unix
+newlines.
+With
+.BR \-\-raw ,
+the exact bytes stored on disk are emitted without conversion.
+File name matching is case\-insensitive.
+.SS extract
+.BI "atrfs extract " "PATTERN " "if=" IMAGE
+.RB [ \fBof=\fIDIR\fR ]
+.RB [ \-\-overwrite ]
+.RB [ \-\-text ]
+.PP
+Extract files whose names match
+.I PATTERN
+(shell\-style
+.B *
+and
+.B ?
+wildcards).
+Files are written to the directory given by
+.B of=
+or the current directory if omitted.
+Existing files are skipped unless
+.B \-\-overwrite
+is given.
+With
+.BR \-\-text ,
+ATASCII\-to\-Unix conversion is applied to the extracted data.
+Without it, extraction is byte\-exact.
+.SS extract\-all
+.BI "atrfs extract\-all " "if=" IMAGE
+.RB [ \fBof=\fIDIR\fR ]
+.RB [ \-\-overwrite ]
+.RB [ \-\-text ]
+.PP
+Extract every file from the image.
+Equivalent to
+.BR "extract \(dq*\(dq" .
+.SS add
+.BI "atrfs add " "HOST_FILE " "if=" IMAGE " of=" NEW_IMAGE
+.RB [ \fB\-\-name\fP
+.IR NAME83 ]
+.PP
+Add a new file to the image.
+The host file's basename is used as the ATR filename unless
+.B \-\-name
+is given.
+The filename is validated as 8.3 format (up to 8\ characters, a dot,
+and up to 3\ characters; uppercase, ASCII printable).
+An error is returned if a file with the same name already exists.
+.SS remove
+.BI "atrfs remove " "NAME " "if=" IMAGE " of=" NEW_IMAGE
+.PP
+Remove a file by name from the image.
+The file's sectors are freed and its directory entry is marked as deleted.
+.SS update
+.BI "atrfs update " "HOST_FILE " "if=" IMAGE " of=" NEW_IMAGE
+.RB [ \fB\-\-name\fP
+.IR NAME83 ]
+.PP
+Replace the contents of an existing file.
+The old version is removed and the new data is written.
+The original directory\-entry name casing is preserved unless
+.B \-\-name
+is given.
+An error is returned if the file does not exist.
+.SS preview
+.BI "atrfs preview " FILE
+.PP
+Read a raw file from the host filesystem and, if its contents appear to be
+ATASCII text, print the Unix\-converted text to standard output.
+Otherwise print a short notice that the file is binary.
+Intended for use as a Midnight Commander viewer helper.
+.SH OPTIONS
+.TP
+.B \-v
+Enable informational log messages (printed to standard error).
+Must appear before the subcommand.
+.TP
+.B \-vv
+Enable debug\-level log messages.
+Must appear before the subcommand.
+.TP
+.B \-\-json
+.RB ( list )
+Output the file listing as a JSON array.
+.TP
+.B \-\-verbose
+.RB ( list )
+Show additional columns: raw flags and entry index.
+.TP
+.B \-\-raw
+.RB ( cat )
+Emit byte\-exact file contents without ATASCII conversion.
+.TP
+.B \-\-overwrite
+.RB ( extract ", " extract\-all )
+Overwrite existing host files instead of skipping them.
+.TP
+.B \-\-text
+.RB ( extract ", " extract\-all )
+Apply ATASCII\-to\-Unix text conversion when writing extracted files.
+.TP
+.BI \-\-name " NAME83"
+.RB ( add ", " update )
+Override the ATR filename.
+Must be valid 8.3 format.
+.TP
+.BI if= IMAGE
+Path to the input ATR image file.
+.TP
+.BI of= DEST
+Path to the output ATR image file or extraction directory,
+depending on the command.
+.SH FILESYSTEM SUPPORT
+.SS "DOS 2.0 / DOS 2.5"
+The standard Atari DOS filesystem.
+VTOC (Volume Table of Contents) at sector\ 360; directory at sectors
+361\(en368 with up to 64 entries.
+DOS\ 2.0 uses 10\-bit sector links (max 1023\ sectors).
+DOS\ 2.5 adds an extended VTOC at sector\ 1024 to support enhanced\-density
+images (up to 1040\ sectors).
+.SS MyDOS
+Compatible with DOS\ 2.0 but extends sector links to 16\ bits,
+allowing images larger than 1023\ sectors.
+MyDOS subdirectories are detected but not traversed;
+.B atrfs
+presents a flat listing of the root directory only.
+.SS LiteDOS\-SE
+A lightweight DOS identified by VTOC byte\ 0 having bits\ 7\(en6 set to
+.BR 01 .
+Uses cluster\-based allocation: the bitmap tracks clusters rather than
+individual sectors.
+Cluster sizes range from 1 to 64\ sectors, determining the maximum
+number of directory entries (8\ to\ 1016) and the VTOC start sector.
+Sector linking is identical to DOS\ 2.0 (10\-bit) on disks with up to
+1024\ sectors and switches to 16\-bit links on larger disks.
+.SS "SpartaDOS / BW\-DOS"
+Detected via boot\-sector signature (byte\ 7 = 0x80).
+Uses a superblock, sector map chains, and 23\-byte directory entries with
+timestamps.
+Subdirectories are supported for reading.
+Write operations are limited to the root directory.
+.SH MIDNIGHT COMMANDER EXTFS
+.B atrfs
+implements the Midnight Commander
+.IR extfs (1)
+protocol.
+When invoked as
+.BR atrrom
+(based on
+.IR argv [0]
+dispatch), or via the explicit
+.B extfs
+subcommand, the following operations are available:
+.TP
+.BI "list " ARCHIVE
+Print an
+.BR ls\ \-l
+style listing to standard output.
+.TP
+.BI "copyout " "ARCHIVE NAME DEST"
+Extract a file byte\-exactly to
+.IR DEST .
+.TP
+.BI "copyin " "ARCHIVE NAME SOURCE"
+Add or update a file in the archive.
+If
+.I NAME
+already exists it is replaced; otherwise it is added.
+The archive is rewritten atomically (temporary file, fsync, rename).
+.TP
+.BI "rm " "ARCHIVE NAME"
+Remove a file from the archive.
+The archive is rewritten atomically.
+.TP
+.B mkdir / rmdir
+Return an error.
+The DOS\ 2.0 directory structure is fixed and cannot be modified this way.
+.PP
+To set up the integration, create a symlink named
+.B atrrom
+pointing to the
+.B atrfs
+binary, place it in the extfs helper directory
+(typically
+.IR /usr/local/share/mc/extfs.d/ ),
+and add an entry to
+.IR mc.ext.ini .
+See the
+.B FILES
+section below and the bundled
+.I docs/mc.ext.ini
+for a complete configuration example.
+.SH EXAMPLES
+Show image information:
+.PP
+.RS
+.nf
+atrfs info game.atr
+.fi
+.RE
+.PP
+List files:
+.PP
+.RS
+.nf
+atrfs list game.atr
+atrfs list game.atr \-\-json
+atrfs list game.atr \-\-verbose
+.fi
+.RE
+.PP
+Print a file to the terminal (ATASCII converted):
+.PP
+.RS
+.nf
+atrfs cat README.TXT if=game.atr
+.fi
+.RE
+.PP
+Print raw bytes (e.g., for piping to another tool):
+.PP
+.RS
+.nf
+atrfs cat GAME.XEX if=game.atr \-\-raw > game.xex
+.fi
+.RE
+.PP
+Extract specific files:
+.PP
+.RS
+.nf
+atrfs extract "*.COM" if=game.atr of=out/
+atrfs extract "*.TXT" if=game.atr of=out/ \-\-text
+.fi
+.RE
+.PP
+Extract all files:
+.PP
+.RS
+.nf
+atrfs extract\-all if=game.atr of=out/ \-\-overwrite
+.fi
+.RE
+.PP
+Add a file:
+.PP
+.RS
+.nf
+atrfs add player.xex if=game.atr of=new.atr
+atrfs add player.xex if=game.atr of=new.atr \-\-name PLAYER.XEX
+.fi
+.RE
+.PP
+Remove a file:
+.PP
+.RS
+.nf
+atrfs remove OLD.DAT if=game.atr of=new.atr
+.fi
+.RE
+.PP
+Update an existing file:
+.PP
+.RS
+.nf
+atrfs update config.sys if=game.atr of=new.atr
+.fi
+.RE
+.PP
+Enable verbose logging:
+.PP
+.RS
+.nf
+atrfs \-v list game.atr
+atrfs \-vv info game.atr
+.fi
+.RE
+.PP
+Midnight Commander extfs operations:
+.PP
+.RS
+.nf
+atrfs extfs list game.atr
+atrfs extfs copyout game.atr HELLO.TXT /tmp/hello.txt
+atrfs extfs copyin game.atr NEW.TXT /tmp/new.txt
+atrfs extfs rm game.atr OLD.DAT
+.fi
+.RE
+.PP
+Preview a file for Midnight Commander viewer:
+.PP
+.RS
+.nf
+atrfs preview /tmp/extracted_file
+.fi
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+An error occurred (invalid arguments, file not found, image corruption,
+insufficient space, or other runtime failure).
+Diagnostic messages are printed to standard error.
+.SH LIMITATIONS
+.IP \(bu 3
+SpartaDOS write operations work on the root directory only.
+Writing into subdirectories is not supported.
+.IP \(bu 3
+MyDOS subdirectories are detected but not traversed.
+Only the root directory is listed.
+.IP \(bu 3
+MyDOS images larger than 1023 sectors can be read (16\-bit sector links),
+but write operations produce DOS\ 2.0 format output.
+.IP \(bu 3
+DOS\ 2.5 extended VTOC (sector\ 1024) is read correctly;
+write operations update both the primary and extended VTOCs.
+.IP \(bu 3
+LiteDOS\-SE with large cluster sizes (8\ sectors and above) is implemented
+but has not been extensively validated against real large\-partition images.
+.IP \(bu 3
+DOS\ 2.0 and LiteDOS\-SE directory entries do not contain timestamps.
+Dates shown in extfs listings are synthetic.
+.IP \(bu 3
+In DD images the first three boot sectors are stored as 128\-byte records
+in the ATR file.
+They are padded to full sector size in memory and written back as
+128\ bytes.
+.SH FILES
+.TP
+.B atrfs
+The main executable.
+.TP
+.B docs/mc.ext.ini
+Example Midnight Commander extension configuration for ATR image
+browsing and preview.
+.SH SEE ALSO
+.BR mc (1),
+.BR groff_man (7)
+.PP
+ATR disk image format:
+.IR https://www.atarimax.com/jindroush.atari.org/afmtatr.html
